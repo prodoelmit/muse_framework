@@ -33,6 +33,12 @@ set(MODULE_TEST_INCLUDE
 
 set(MODULE_TEST_LINK
     muse_interactive
+    Qt::Widgets
+)
+
+# Widget dialogs can only be created with a QApplication
+set(MODULE_TEST_DEF
+    MUSE_TESTS_USE_QAPPLICATION
 )
 
 include(SetupGTest)

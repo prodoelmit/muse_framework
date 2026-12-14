@@ -1060,19 +1060,8 @@ RetVal<Interactive::OpenData> Interactive::openWidgetDialog(const Uri& uri, cons
 
     //! NOTE Will be deleted with the dialog
     WidgetDialogAdapter* adapter = new WidgetDialogAdapter(dialog);
-    adapter->onShow([this, objectId, dialog]() {
-        if (isOpened(objectId).val) {
-            LOGE() << "Dialog is already opened: " << objectId << ", ignoring this show event";
-            return;
-        }
 
-        async::Async::call(this, [this, objectId, dialog]() {
-            QQmlEngine::setObjectOwnership(dialog, QQmlEngine::CppOwnership);
-            QQmlEngine::setObjectOwnership(dialog->windowHandle(), QQmlEngine::CppOwnership);
-            onOpen(ContainerMeta::QWidgetDialog, objectId, dialog->window());
-        });
-    })
-    .onHide([this, objectId, dialog]() {
+    auto finish = [this, objectId, dialog]() {
         if (!isOpened(objectId).val) {
             LOGE() << "Dialog is not opened: " << objectId << ", ignoring this hide event";
             return;
@@ -1087,7 +1076,27 @@ RetVal<Interactive::OpenData> Interactive::openWidgetDialog(const Uri& uri, cons
         onClose(objectId, ret);
 
         dialog->deleteLater();
-    });
+    };
+
+    adapter->onShow([this, objectId, dialog, finish]() {
+        if (isOpened(objectId).val) {
+            LOGE() << "Dialog is already opened: " << objectId << ", ignoring this show event";
+            return;
+        }
+
+        async::Async::call(this, [this, objectId, dialog, finish]() {
+            QQmlEngine::setObjectOwnership(dialog, QQmlEngine::CppOwnership);
+            QQmlEngine::setObjectOwnership(dialog->windowHandle(), QQmlEngine::CppOwnership);
+            onOpen(ContainerMeta::QWidgetDialog, objectId, dialog->window());
+
+            //! NOTE The dialog may have been closed before it was registered (e.g. Esc right after show).
+            //! Its hide event was ignored then, so finish it now
+            if (!dialog->isVisible()) {
+                finish();
+            }
+        });
+    })
+    .onHide(finish);
 
     bool modal = params.value("modal", "true") == "true";
     dialog->setWindowModality(modal ? Qt::ApplicationModal : Qt::NonModal);
